@@ -3,6 +3,7 @@ import { MenuItem } from "../models/menuItem.model.js";
 import { Coupon } from "../models/coupon.model.js";
 import { HttpError } from "../middlewares/error.middleware.js";
 import { validateCouponForSubtotal } from "./coupon.service.js";
+import { createNotification } from "./notification.service.js";
 import type { CreateOrderInput, DecideOrderInput } from "../validators/order.validator.js";
 
 const ACTIVE_STATUSES: OrderStatus[] = ["pending", "accepted"];
@@ -92,17 +93,37 @@ export async function createOrder(customerId: string, body: CreateOrderInput) {
     status: "pending",
   });
 
+  const vendorEmail = (item.vendorId as any)?.email ?? null;
+  void createNotification({
+    userId: String(vendorId),
+    title: "New Order Received",
+    message: `New order for ${quantity}x ${item.itemName} ($${totalAmount.toFixed(2)}). Review and respond in Customer Orders.`,
+    type: "order_placed",
+    link: "/dashboard/vendor/orders",
+    emailTo: vendorEmail,
+  });
+
   return order;
 }
 
 export async function cancelOrder(orderId: string, customerId: string) {
-  const order = await Order.findOne({ _id: orderId, customerId });
+  const order = await Order.findOne({ _id: orderId, customerId }).populate("itemId", "itemName");
   if (!order) throw new HttpError(404, "Order not found");
   if (order.status !== "pending") {
     throw new HttpError(409, `Only pending orders can be cancelled (current status: ${order.status})`);
   }
   order.status = "cancelled";
   await order.save();
+
+  const itemName = (order.itemId as any)?.itemName || "Menu item";
+  void createNotification({
+    userId: String(order.vendorId),
+    title: "Order Cancelled",
+    message: `A customer cancelled their pending order for ${itemName}.`,
+    type: "order_cancelled",
+    link: "/dashboard/vendor/orders",
+  });
+
   return order;
 }
 
@@ -135,6 +156,27 @@ export async function decideOrder(
   }
   order.status = decision.status;
   await order.save();
+
+  if (decision.status === "accepted" || decision.status === "rejected") {
+    const populated = await Order.findById(order._id)
+      .populate("itemId", "itemName")
+      .populate("customerId", "email");
+    const itemName = (populated?.itemId as any)?.itemName || "your pizza order";
+    const customerEmail = (populated?.customerId as any)?.email ?? null;
+    const isAccepted = decision.status === "accepted";
+
+    void createNotification({
+      userId: String(order.customerId),
+      title: isAccepted ? "Order Accepted" : "Order Rejected",
+      message: isAccepted
+        ? `Great news! Your order for ${itemName} has been accepted and is being prepared.`
+        : `Your order for ${itemName} was rejected by the restaurant.`,
+      type: isAccepted ? "order_accepted" : "order_rejected",
+      link: "/dashboard/customer/orders",
+      emailTo: customerEmail,
+    });
+  }
+
   return order;
 }
 
