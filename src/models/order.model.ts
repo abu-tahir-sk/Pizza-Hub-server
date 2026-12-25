@@ -15,6 +15,9 @@ const orderSchema = new Schema(
     vendorId: { type: Types.ObjectId, ref: "User", required: true, index: true },
     customerId: { type: Types.ObjectId, ref: "User", required: true, index: true },
     quantity: { type: Number, default: 1, min: 1, max: 20 },
+    subtotalAmount: { type: Number, default: 0, min: 0 },
+    discountAmount: { type: Number, default: 0, min: 0 },
+    couponCode: { type: String, default: null },
     totalAmount: { type: Number, required: true, min: 0 },
     paymentMethod: { type: String, enum: PAYMENT_METHODS, default: "cod", index: true },
     paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: "unpaid", index: true },
@@ -42,6 +45,9 @@ export interface OrderDoc {
   vendorId: Types.ObjectId;
   customerId: Types.ObjectId;
   quantity: number;
+  subtotalAmount?: number;
+  discountAmount?: number;
+  couponCode?: string | null;
   totalAmount: number;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;

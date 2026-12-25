@@ -1,6 +1,8 @@
 import { Order, type OrderStatus } from "../models/order.model.js";
 import { MenuItem } from "../models/menuItem.model.js";
+import { Coupon } from "../models/coupon.model.js";
 import { HttpError } from "../middlewares/error.middleware.js";
+import { validateCouponForSubtotal } from "./coupon.service.js";
 import type { CreateOrderInput, DecideOrderInput } from "../validators/order.validator.js";
 
 const ACTIVE_STATUSES: OrderStatus[] = ["pending", "accepted"];
@@ -46,7 +48,30 @@ export async function createOrder(customerId: string, body: CreateOrderInput) {
   }
 
   const quantity = Math.max(1, body.quantity || 1);
-  const totalAmount = Math.round(item.price * quantity * 100) / 100;
+  const subtotalAmount = Math.round(item.price * quantity * 100) / 100;
+  let discountAmount = 0;
+  let totalAmount = subtotalAmount;
+  let appliedCouponCode: string | null = null;
+
+  if (body.couponCode && body.couponCode.trim()) {
+    const validated = await validateCouponForSubtotal({
+      code: body.couponCode,
+      vendorId: String(vendorId),
+      subtotal: subtotalAmount,
+    });
+
+    const incResult = await Coupon.updateOne(
+      { _id: validated.coupon._id, usedCount: { $lt: validated.coupon.maxUses } },
+      { $inc: { usedCount: 1 } }
+    );
+    if (incResult.modifiedCount === 0) {
+      throw new HttpError(409, "This promo code has reached its maximum usage limit");
+    }
+
+    discountAmount = validated.discountAmount;
+    totalAmount = validated.finalTotal;
+    appliedCouponCode = validated.code;
+  }
 
   // Customer orders are cash-on-delivery only. Online payment is reserved for
   // vendor subscriptions (see payment.service.ts).
@@ -55,6 +80,9 @@ export async function createOrder(customerId: string, body: CreateOrderInput) {
     vendorId,
     customerId,
     quantity,
+    subtotalAmount,
+    discountAmount,
+    couponCode: appliedCouponCode,
     totalAmount,
     paymentMethod: "cod",
     paymentStatus: "unpaid",
