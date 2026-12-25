@@ -32,6 +32,8 @@ const menuItemSchema = new Schema(
       index: true,
     },
     rejectionReason: { type: String, default: null },
+    rating: { type: Number, default: 0, min: 0, max: 5 },
+    ratingCount: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true }
 );
@@ -49,6 +51,8 @@ export interface MenuItemDoc {
   images: string[];
   status: MenuItemStatus;
   rejectionReason?: string | null;
+  rating: number;
+  ratingCount: number;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -19,6 +19,7 @@ import { webhookRouter } from "./routes/webhook.routes.js";
 import { adminRouter } from "./routes/admin.routes.js";
 import { userRouter } from "./routes/user.routes.js";
 import { uploadRouter } from "./routes/upload.routes.js";
+import { reviewRouter } from "./routes/review.routes.js";
 
 export function createApp() {
   const app = express();
@@ -206,6 +207,7 @@ export function createApp() {
   app.use("/api/admin", adminRouter);
   app.use("/api/users", userRouter);
   app.use("/api/uploads", uploadRouter);
+  app.use("/api/reviews", reviewRouter);
 
   app.get("/api/health", (_req, res) => {
     sendSuccess(
