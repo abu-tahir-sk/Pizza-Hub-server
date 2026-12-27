@@ -73,6 +73,9 @@ export async function validateCouponPreview(input: ValidateCouponInput) {
   if (!item || item.status !== "approved") {
     throw new HttpError(404, "Menu item not found");
   }
+  if (!item.vendorId) {
+    throw new HttpError(400, "The restaurant for this menu item is no longer available");
+  }
 
   const quantity = Math.max(1, input.quantity || 1);
   const subtotal = Math.round(item.price * quantity * 100) / 100;

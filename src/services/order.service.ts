@@ -22,7 +22,10 @@ export async function createOrder(customerId: string, body: CreateOrderInput) {
     throw new HttpError(400, "This item is not available for ordering");
   }
 
-  const vendorId = (item.vendorId as any)._id ? (item.vendorId as any)._id : item.vendorId;
+  if (!item.vendorId) {
+    throw new HttpError(400, "The restaurant for this menu item is no longer available");
+  }
+  const vendorId = (item.vendorId as any)?._id ? (item.vendorId as any)._id : item.vendorId;
   if (String(vendorId) === String(customerId)) {
     throw new HttpError(403, "You cannot order your own item");
   }
@@ -231,8 +234,8 @@ export async function getOrderById(
   if (!order) throw new HttpError(404, "Order not found");
 
   const uid = actor._id;
-  const customerId = (order.customerId as unknown as { _id: unknown })._id;
-  const vendorId = (order.vendorId as unknown as { _id: unknown })._id;
+  const customerId = (order.customerId as unknown as { _id?: unknown })?._id ?? order.customerId;
+  const vendorId = (order.vendorId as unknown as { _id?: unknown })?._id ?? order.vendorId;
   if (
     actor.role !== "admin" &&
     String(customerId) !== uid &&
