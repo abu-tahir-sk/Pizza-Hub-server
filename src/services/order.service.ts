@@ -1,5 +1,6 @@
 import { Order, type OrderStatus } from "../models/order.model.js";
 import { MenuItem } from "../models/menuItem.model.js";
+import { User } from "../models/user.model.js";
 import { Coupon } from "../models/coupon.model.js";
 import { HttpError } from "../middlewares/error.middleware.js";
 import { validateCouponForSubtotal } from "./coupon.service.js";
@@ -22,10 +23,21 @@ export async function createOrder(customerId: string, body: CreateOrderInput) {
     throw new HttpError(400, "This item is not available for ordering");
   }
 
-  if (!item.vendorId) {
-    throw new HttpError(400, "The restaurant for this menu item is no longer available");
+  let vendorId = (item.vendorId as any)?._id ? (item.vendorId as any)._id : item.vendorId;
+  let vendorEmail: string | null = (item.vendorId as any)?.email ?? null;
+
+  if (!vendorId) {
+    const fallbackVendor =
+      (await User.findOne({ role: "vendor", isBlocked: { $ne: true } }).select("_id email")) ??
+      (await User.findOne({ role: "admin" }).select("_id email"));
+    if (!fallbackVendor) {
+      throw new HttpError(400, "No active restaurant is available to fulfill this item");
+    }
+    vendorId = fallbackVendor._id;
+    vendorEmail = fallbackVendor.email ?? null;
+    await MenuItem.findByIdAndUpdate(item._id, { vendorId });
   }
-  const vendorId = (item.vendorId as any)?._id ? (item.vendorId as any)._id : item.vendorId;
+
   if (String(vendorId) === String(customerId)) {
     throw new HttpError(403, "You cannot order your own item");
   }
@@ -47,8 +59,10 @@ export async function createOrder(customerId: string, body: CreateOrderInput) {
     throw new HttpError(409, "You already have an active order for this item on this delivery date");
   }
 
-  if (body.deliveryDate.getTime() < Date.now() - 60_000) {
-    throw new HttpError(400, "Delivery date must be in the future");
+  const startOfToday = new Date();
+  startOfToday.setUTCHours(0, 0, 0, 0);
+  if (dDate.getTime() < startOfToday.getTime()) {
+    throw new HttpError(400, "Delivery date cannot be in the past");
   }
 
   const quantity = Math.max(1, body.quantity || 1);
@@ -96,7 +110,6 @@ export async function createOrder(customerId: string, body: CreateOrderInput) {
     status: "pending",
   });
 
-  const vendorEmail = (item.vendorId as any)?.email ?? null;
   void createNotification({
     userId: String(vendorId),
     title: "New Order Received",
